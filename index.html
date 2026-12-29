@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<!--
+  HARRIS PRESSURE WASHING — Satellite Measure & Instant Quote
+  ------------------------------------------------------------
+  SETUP (edit the CONFIG block near the bottom of this file):
+    1. GOOGLE_MAPS_KEY  – Google Cloud Console > APIs & Services. Enable:
+         Maps JavaScript API, Places API (New), Geocoding API, Maps Static API.
+       Restrict the key to your website's domain (HTTP referrers).
+    2. LEAD_WEBHOOK_URL – Zapier "Webhooks by Zapier > Catch Hook" URL.
+       Zap: Catch Hook -> GorillaDesk "Add Lead" -> SMS/text to your phone.
+    3. PHONE / EMAIL    – Harris Pressure Washing contact shown on the page.
+    4. SERVICES         – rates per sq ft (low/high) from your price sheet.
+  Host it as its own page (e.g. yoursite.com/quote) or embed with:
+    <iframe src="https://yoursite.com/quote/" style="width:100%;height:1100px;border:0" allow="geolocation"></iframe>
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instant driveway quote | Harris Pressure Washing</title>
+<meta name="description" content="Measure your driveway, patio or pool deck from satellite and get an instant restoration and sealing price from Harris Pressure Washing, Richmond VA.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#0f1720;--mute:#5b6675;--line:#e3e8ef;--blue:#1557d6;--blue2:#0d3f9e;--acc:#ff6a13;--soft:#f3f6fb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif}
+button,input,select,textarea{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff}
+header .in{max-width:1240px;margin:auto;padding:18px 16px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+header h1{margin:0;font-size:clamp(24px,4vw,40px);line-height:1.05;font-weight:800}
+header p{margin:0;opacity:.9}
+</style>
+<header><div class="in">
+  <h1>Measure your project from satellite</h1>
+  <p>Instant restoration &amp; sealing price · Richmond, VA · Projects start at $1,500</p>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.mapwrap{position:relative;border-radius:14px;overflow:hidden;background:#1b2430;min-height:560px}
+#map{position:absolute;inset:0}
+@media(max-width:900px){.mapwrap{min-height:62vh}}
+.tip{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(15,23,32,.88);color:#fff;padding:10px 14px;border-radius:10px;font-size:15px;pointer-events:none}
+.tools{position:absolute;top:12px;left:12px;display:flex;flex-wrap:wrap;gap:8px}
+.tools button{background:#fff;color:var(--ink);border:0;border-radius:10px;padding:10px 14px;min-height:44px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}
+.tools button.on{background:var(--acc);color:#fff}
+.tools button[hidden]{display:none}
+.nokey{position:absolute;inset:0;display:grid;place-items:center;color:#fff;text-align:center;padding:24px}
+</style>
+<div class="mapwrap">
+  <div id="map"></div>
+  <div class="tools">
+    <button id="bDraw" type="button">Trace an area</button>
+    <button id="bFinish" type="button" hidden>Finish shape</button>
+    <button id="bUndo" type="button" hidden>Undo point</button>
+    <button id="bCancel" type="button" hidden>Cancel</button>
+  </div>
+  <div class="tip" id="tip">Search your address to start.</div>
+</div>
+
+<style>
+aside{display:flex;flex-direction:column;gap:16px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{margin:0 0 8px;font-size:18px}
+label{display:block;font-weight:700;font-size:14px;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px 12px;font-size:16px;border:1px solid #c9d2de;border-radius:10px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #8fb3ff;outline-offset:1px}
+#acHost gmp-place-autocomplete{width:100%}
+.row{display:flex;gap:8px}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:12px 16px;min-height:44px;font-weight:800;cursor:pointer}
+.btn.big{background:var(--acc);width:100%;font-size:17px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.area{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.area b{font-size:15px}
+.area .sq{font-weight:800;text-align:end}
+.area select{grid-column:1/-1}
+.area .x{grid-column:1/-1;justify-self:start;background:none;border:0;color:#b42318;font-weight:700;padding:4px 0;cursor:pointer;min-height:32px}
+.empty{color:var(--mute);font-size:15px}
+.total{background:var(--soft);border-radius:12px;padding:14px;margin-top:12px}
+.total .sq{color:var(--mute);font-size:14px}
+.total .price{font-size:32px;font-weight:800;line-height:1.1;color:var(--blue2)}
+.total .note{font-size:13px;color:var(--mute);margin-top:6px}
+.msg{padding:12px;border-radius:10px;margin-top:10px;font-weight:700}
+.msg.ok{background:#e7f6ec;color:#155c2e}.msg.err{background:#fdecea;color:#8a1c12}
+.hp{position:absolute;left:-9999px}
+.fine{font-size:13px;color:var(--mute)}
+</style>
+<aside>
+  <section class="card">
+    <h2>1. Find your property</h2>
+    <div id="acHost"></div>
+    <div class="row" id="geoRow" style="margin-top:8px">
+      <input id="addr" placeholder="Street address, city" autocomplete="street-address" aria-label="Street address">
+      <button class="btn" id="bGo" type="button">Go</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Trace each surface</h2>
+    <p class="fine" style="margin:0">Tap <b>Trace an area</b>, then tap each corner of your driveway, patio or pool deck. Tap the first point (or <b>Finish shape</b>) to close it. You can drag the corners to adjust.</p>
+    <div id="areas"><p class="empty">No areas yet.</p></div>
+    <div class="total">
+      <div class="sq" id="tSq">0 sq ft measured</div>
+      <div class="price" id="tPrice">—</div>
+      <div class="note" id="tNote">Estimate range. Final price is confirmed on a free on-site visit.</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Lock in your estimate</h2>
+    <form id="lead" novalidate>
+      <label for="fName">Name</label><input id="fName" name="name" autocomplete="name" required>
+      <label for="fPhone">Mobile phone</label><input id="fPhone" name="phone" type="tel" autocomplete="tel" required>
+      <label for="fEmail">Email</label><input id="fEmail" name="email" type="email" autocomplete="email">
+      <label for="fWhen">When would you like it done?</label>
+      <select id="fWhen" name="timing"><option>As soon as possible</option><option>Within 30 days</option><option>This spring</option><option>Just pricing for now</option></select>
+      <label for="fNotes">Anything we should know?</label>
+      <textarea id="fNotes" name="notes" rows="3" placeholder="Oil stains, old sealer peeling, sunken pavers…"></textarea>
+      <input class="hp" id="fWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn big" id="bSend" type="submit" style="margin-top:14px">Get my estimate</button>
+      <div id="formMsg"></div>
+    </form>
+    <p class="fine" id="contact"></p>
+  </section>
+</aside>
+</main>
+
+<script>
+{
+/* ============================== CONFIG ============================== */
+const CONFIG = {
+  GOOGLE_MAPS_KEY: "PASTE_YOUR_GOOGLE_MAPS_KEY",
+  LEAD_WEBHOOK_URL: "PASTE_YOUR_ZAPIER_CATCH_HOOK_URL",
+  BUSINESS: "Harris Pressure Washing",
+  PHONE: "804-489-7465",
+  EMAIL: "",           // e.g. "info@harrispressurewashing.com"
+  MINIMUM: 1500,
+  START: { lat: 37.5407, lng: -77.4360, zoom: 11 },   // Richmond, VA
+  SERVICES: [
+    { id: "agg",      name: "Exposed aggregate clean & seal",   low: 1.25, high: 2.50 },
+    { id: "aggstrip", name: "Aggregate strip & reseal",         low: 2.50, high: 4.00 },
+    { id: "paver",    name: "Paver restoration (sand & seal)",  low: 2.00, high: 3.50 },
+    { id: "pstrip",   name: "Paver strip & restore",            low: 3.50, high: 5.00 },
+    { id: "deck",     name: "Pool deck / patio clean & seal",   low: 1.25, high: 2.50 },
+    { id: "comm",     name: "Commercial concrete (per visit)",  low: 0.15, high: 0.35 }
+  ]
+};
+/* ==================================================================== */
+
+const $ = id => document.getElementById(id);
+const SQFT = 10.7639;
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let map, geo, sph, addressText = "", center = null;
+let drawing = false, pts = [], tmpLine = null, tmpDots = [];
+const areas = [];   // {id, poly, service, sqft}
+let nextId = 1;
+
+const contact = [CONFIG.PHONE && "Call or text " + CONFIG.PHONE, CONFIG.EMAIL].filter(Boolean).join(" · ");
+$("contact").textContent = contact ? "Prefer to talk? " + contact : "";
+
+/* ---------- Google Maps loader (official dynamic bootstrap) ---------- */
+function loadMaps() {
+  if (!CONFIG.GOOGLE_MAPS_KEY || CONFIG.GOOGLE_MAPS_KEY.startsWith("PASTE")) {
+    document.querySelector(".mapwrap").insertAdjacentHTML("beforeend",
+      '<div class="nokey"><div><b>Map not connected yet.</b><br>Add your Google Maps API key in the CONFIG block of this page.</div></div>');
+    $("tip").hidden = true;
+    return;
+  }
+  (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({ key: CONFIG.GOOGLE_MAPS_KEY, v: "weekly" });
+  init().catch(err => { console.error(err); $("tip").textContent = "Map failed to load. Check the API key and enabled APIs."; });
+}
+
+async function init() {
+  const { Map } = await google.maps.importLibrary("maps");
+  ({ spherical: sph } = await google.maps.importLibrary("geometry"));
+  const { Geocoder } = await google.maps.importLibrary("geocoding");
+  geo = new Geocoder();
+  map = new Map($("map"), {
+    center: { lat: CONFIG.START.lat, lng: CONFIG.START.lng }, zoom: CONFIG.START.zoom,
+    mapTypeId: "satellite", tilt: 0, rotateControl: false, heading: 0,
+    mapTypeControl: false, streetViewControl: false, fullscreenControl: true,
+    clickableIcons: false, gestureHandling: "greedy"
+  });
+  map.addListener("click", onMapClick);
+  map.addListener("dblclick", e => { if (drawing) { e.stop && e.stop(); finishShape(); } });
+  setupAutocomplete();
+}
+
+/* ---------- Address search ---------- */
+async function setupAutocomplete() {
+  try {
+    const places = await google.maps.importLibrary("places");
+    if (!places.PlaceAutocompleteElement) return;
+    const ac = new places.PlaceAutocompleteElement({ includedRegionCodes: ["us"] });
+    ac.setAttribute("placeholder", "Start typing your address");
+    $("acHost").append(ac);
+    $("geoRow").hidden = true;
+    const handle = async place => {
+      await place.fetchFields({ fields: ["location", "viewport", "formattedAddress"] });
+      goTo(place.location, place.formattedAddress);
+    };
+    ac.addEventListener("gmp-select", e => handle(e.placePrediction.toPlace()));
+    ac.addEventListener("gmp-placeselect", e => e.place && handle(e.place));
+  } catch (err) { console.warn("Autocomplete unavailable, using plain search", err); }
+}
+function geocode() {
+  const q = $("addr").value.trim();
+  if (!q || !geo) return;
+  geo.geocode({ address: q, componentRestrictions: { country: "US" } }, (res, status) => {
+    if (status === "OK" && res[0]) goTo(res[0].geometry.location, res[0].formatted_address);
+    else $("tip").textContent = "We couldn't find that address. Try adding the city and ZIP.";
+  });
+}
+$("bGo").addEventListener("click", geocode);
+$("addr").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); geocode(); } });
+
+function goTo(loc, text) {
+  if (!loc) return;
+  center = loc; addressText = text || "";
+  map.setCenter(loc); map.setZoom(20);
+  $("tip").textContent = "Zoom in until the surface fills the screen, then tap Trace an area.";
+}
+
+/* ---------- Tracing ---------- */
+function setDrawing(on) {
+  drawing = on;
+  $("bDraw").classList.toggle("on", on);
+  $("bDraw").textContent = on ? "Tracing…" : "Trace an area";
+  $("bFinish").hidden = $("bUndo").hidden = $("bCancel").hidden = !on;
+  map && map.setOptions({ draggableCursor: on ? "crosshair" : null, disableDoubleClickZoom: on });
+  $("tip").textContent = on ? "Tap each corner of the surface. Tap the first point to close the shape."
+                            : (areas.length ? "Add another area, or fill in your details to lock in the estimate." : "Tap Trace an area to begin.");
+}
+function metersPerPixel() {
+  const c = map.getCenter();
+  return 156543.03392 * Math.cos(c.lat() * Math.PI / 180) / Math.pow(2, map.getZoom());
+}
+function onMapClick(e) {
+  if (!drawing) return;
+  const p = e.latLng;
+  if (pts.length >= 3 && sph.computeDistanceBetween(p, pts[0]) < metersPerPixel() * 16) { finishShape(); return; }
+  pts.push(p); redrawTemp();
+}
+function redrawTemp() {
+  if (tmpLine) tmpLine.setMap(null);
+  tmpDots.forEach(d => d.setMap(null)); tmpDots = [];
+  if (!pts.length) return;
+  tmpLine = new google.maps.Polyline({ map, path: pts, clickable: false, strokeColor: "#ff6a13", strokeWeight: 3 });
+  const r = Math.max(metersPerPixel() * 5, 0.15);
+  tmpDots = pts.map((p, i) => new google.maps.Circle({ map, center: p, radius: i ? r : r * 1.6, clickable: false,
+    strokeColor: "#fff", strokeWeight: 2, fillColor: i ? "#ff6a13" : "#1557d6", fillOpacity: 1 }));
+}
+function clearTemp() { pts = []; redrawTemp(); }
+function finishShape() {
+  if (pts.length < 3) { $("tip").textContent = "Add at least 3 corners to make a shape."; return; }
+  const poly = new google.maps.Polygon({ map, paths: pts, editable: true, strokeColor: "#ff6a13", strokeWeight: 3, fillColor: "#ff6a13", fillOpacity: .28 });
+  const a = { id: nextId++, poly, service: CONFIG.SERVICES[0].id, sqft: 0 };
+  const path = poly.getPath();
+  ["set_at", "insert_at", "remove_at"].forEach(ev => path.addListener(ev, () => { measure(a); render(); }));
+  measure(a); areas.push(a);
+  clearTemp(); setDrawing(false); render();
+}
+function measure(a) { a.sqft = sph.computeArea(a.poly.getPath()) * SQFT; }
+
+$("bDraw").addEventListener("click", () => { if (!map) return; if (!drawing) { clearTemp(); setDrawing(true); } });
+$("bFinish").addEventListener("click", finishShape);
+$("bUndo").addEventListener("click", () => { pts.pop(); redrawTemp(); });
+$("bCancel").addEventListener("click", () => { clearTemp(); setDrawing(false); });
+
+/* ---------- Areas list & pricing ---------- */
+const svc = id => CONFIG.SERVICES.find(s => s.id === id) || CONFIG.SERVICES[0];
+function quote() {
+  let sq = 0, low = 0, high = 0;
+  areas.forEach(a => { const s = svc(a.service); sq += a.sqft; low += a.sqft * s.low; high += a.sqft * s.high; });
+  const belowMin = areas.length && high < CONFIG.MINIMUM;
+  return { sq, low: Math.max(low, CONFIG.MINIMUM), high: Math.max(high, CONFIG.MINIMUM), rawLow: low, rawHigh: high, belowMin };
+}
+const dollars = n => "$" + (Math.round(n / 10) * 10).toLocaleString("en-US");
+function render() {
+  const box = $("areas");
+  if (!areas.length) box.innerHTML = '<p class="empty">No areas yet.</p>';
+  else box.innerHTML = areas.map((a, i) => `
+    <div class="area">
+      <b>Area ${i + 1}</b><span class="sq">${fmt(a.sqft)} sq ft</span>
+      <select data-id="${a.id}" aria-label="Service for area ${i + 1}">
+        ${CONFIG.SERVICES.map(s => `<option value="${s.id}"${s.id === a.service ? " selected" : ""}>${esc(s.name)}</option>`).join("")}
+      </select>
+      <button class="x" type="button" data-del="${a.id}">Remove area</button>
+    </div>`).join("");
+  const q = quote();
+  $("tSq").textContent = fmt(q.sq) + " sq ft measured";
+  if (!areas.length) { $("tPrice").textContent = "—"; $("tNote").textContent = "Estimate range. Final price is confirmed on a free on-site visit."; return; }
+  $("tPrice").textContent = q.belowMin ? dollars(CONFIG.MINIMUM) : (dollars(q.low) + " – " + dollars(q.high));
+  $("tNote").textContent = q.belowMin
+    ? "Projects start at " + dollars(CONFIG.MINIMUM) + ". Add your walkways, patio or pool deck to get the most from your visit."
+    : "Estimate range. Final price is confirmed on a free on-site visit.";
+}
+$("areas").addEventListener("change", e => {
+  const a = areas.find(x => x.id == e.target.dataset.id); if (a) { a.service = e.target.value; render(); }
+});
+$("areas").addEventListener("click", e => {
+  const id = e.target.dataset.del; if (!id) return;
+  const i = areas.findIndex(x => x.id == id); if (i < 0) return;
+  areas[i].poly.setMap(null); areas.splice(i, 1); render(); setDrawing(false);
+});
+
+/* ---------- Lead submit (Zapier Catch Hook) ---------- */
+function staticMapUrl() {
+  if (!areas.length) return "";
+  const paths = areas.map(a => {
+    const c = a.poly.getPath().getArray().map(p => p.lat().toFixed(6) + "," + p.lng().toFixed(6));
+    c.push(c[0]);
+    return "path=" + encodeURIComponent("color:0xff6a13ff|weight:3|fillcolor:0xff6a1355|" + c.join("|"));
+  }).join("&");
+  return "https://maps.googleapis.com/maps/api/staticmap?size=640x480&scale=2&maptype=satellite&" + paths + "&key=" + CONFIG.GOOGLE_MAPS_KEY;
+}
+function msg(text, ok) { $("formMsg").innerHTML = `<div class="msg ${ok ? "ok" : "err"}">${esc(text)}</div>`; }
+
+$("lead").addEventListener("submit", async e => {
+  e.preventDefault();
+  if ($("fWeb").value) return;                                   // spam bot
+  const name = $("fName").value.trim(), phone = $("fPhone").value.trim();
+  if (!name || phone.replace(/\D/g, "").length < 10) { msg("Please add your name and a 10-digit phone number.", false); return; }
+  if (!areas.length) { msg("Trace at least one area on the map so we can price it.", false); return; }
+  const q = quote();
+  const c = center || map.getCenter();
+  const data = {
+    lead_tag: "[HARRIS PW LEAD]",
+    source: "Harris Pressure Washing – Satellite quote page",
+    business: CONFIG.BUSINESS,
+    name, phone, email: $("fEmail").value.trim(),
+    address: addressText || $("addr").value.trim(),
+    timing: $("fWhen").value, notes: $("fNotes").value.trim(),
+    total_sqft: Math.round(q.sq),
+    quote_low: Math.round(q.low), quote_high: Math.round(q.high),
+    below_minimum: q.belowMin ? "yes" : "no",
+    areas: areas.map((a, i) => `Area ${i + 1}: ${Math.round(a.sqft)} sq ft – ${svc(a.service).name}`).join("; "),
+    map_link: "https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&zoom=20&center=" + c.lat().toFixed(6) + "," + c.lng().toFixed(6),
+    map_image: staticMapUrl(),
+    submitted_at: new Date().toLocaleString("en-US")
+  };
+  if (!CONFIG.LEAD_WEBHOOK_URL || CONFIG.LEAD_WEBHOOK_URL.startsWith("PASTE")) {
+    msg("Lead form isn't connected yet. Add the Zapier webhook URL in CONFIG.", false); console.log("Lead data:", data); return;
+  }
+  $("bSend").disabled = true; $("bSend").textContent = "Sending…";
+  try {
+    await fetch(CONFIG.LEAD_WEBHOOK_URL, { method: "POST", mode: "no-cors", body: new URLSearchParams(data) });
+    msg("Got it, " + name.split(" ")[0] + "! We'll text you shortly to confirm your estimate and schedule a quick on-site visit.", true);
+    $("lead").reset();
+  } catch (err) {
+    msg("Something went wrong sending your request." + (CONFIG.PHONE ? " Please call or text " + CONFIG.PHONE + "." : " Please try again."), false);
+  } finally { $("bSend").disabled = false; $("bSend").textContent = "Get my estimate"; }
+});
+
+loadMaps();
+}
+</script>
+</body>
+</html>
